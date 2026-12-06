@@ -25,9 +25,9 @@ interface DashboardViewProps {
 }
 
 const tileCls =
-  'rounded-xl border border-white/[0.07] bg-panel px-3.5 py-2.5 transition-colors hover:border-white/[0.12]';
+  'flex h-full flex-col rounded-xl border border-white/[0.07] bg-panel px-3.5 py-2.5 transition-colors hover:border-white/[0.12]';
 const tileLabelCls = 'text-[11px] font-medium leading-tight text-slate-400';
-const tileValueCls = 'mt-2 text-[19px] font-bold leading-none tabular-nums text-slate-50';
+const tileValueCls = 'mt-1.5 text-[20px] font-bold leading-none tabular-nums text-slate-50';
 const unitCls = 'ms-1 text-[10.5px] font-normal text-slate-500';
 
 function toneForChange(trend: SeriesTrend): SparklineTone {
@@ -63,16 +63,21 @@ const ChangeChip: React.FC<{ changePercent: number | null }> = ({ changePercent 
   );
 };
 
-/** Uniform tile footer: today's sparkline plus the signed day change. */
-const TileFooter: React.FC<{ trend: SeriesTrend }> = ({ trend }) => (
-  <div className="mt-1.5 flex items-center gap-1">
+/**
+ * Uniform tile body: full-width today sparkline, then the signed day-change
+ * chip on its own line. Every tile uses this exact stack.
+ */
+const TileTrend: React.FC<{ trend: SeriesTrend }> = ({ trend }) => (
+  <>
     <MiniSparkline
       values={trend.values}
       tone={toneForChange(trend)}
-      className="h-6 min-w-0 flex-1"
+      className="mt-2 h-7 w-full shrink-0"
     />
-    <ChangeChip changePercent={trend.changePercent} />
-  </div>
+    <div className="mt-2 flex">
+      <ChangeChip changePercent={trend.changePercent} />
+    </div>
+  </>
 );
 
 function statusDotClass(status: string | undefined): string {
@@ -198,7 +203,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         : latest?.usdToman;
 
   const basisButtonClass = (active: boolean) =>
-    `min-w-0 flex-1 whitespace-nowrap rounded-full px-1 py-0.5 text-[9px] font-semibold transition-colors ${
+    `min-h-[28px] min-w-0 flex-1 whitespace-nowrap rounded-full px-1.5 py-1 text-[9.5px] font-semibold transition-colors ${
       active ? 'bg-white/[0.09] text-amber-200' : 'text-slate-400 hover:text-slate-200'
     }`;
 
@@ -256,7 +261,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(latest?.theoreticalPriceToman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
-          <TileFooter trend={trends.theoretical} />
+          <TileTrend trend={trends.theoretical} />
         </div>
 
         <div className={`${tileCls} border-amber-400/25 bg-gradient-to-b from-amber-400/[0.07] to-panel`}>
@@ -265,12 +270,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(latest?.referencePriceToman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
-          <TileFooter trend={trends.reference} />
+          <TileTrend trend={trends.reference} />
         </div>
 
         <div className={tileCls}>
-          <p className={tileLabelCls}>{rateBasisLabel}</p>
-          <div className="mt-1 flex w-full rounded-full border border-white/[0.08] bg-black/20 p-0.5">
+          <p className={tileLabelCls}>نرخ ارز</p>
+          <p className={tileValueCls}>
+            <span dir="ltr">{formatToman(rateValueToman)}</span>
+            <span className={unitCls}>تومان</span>
+          </p>
+          <TileTrend trend={trends.rate} />
+          <div className="mt-2 flex w-full rounded-full border border-white/[0.08] bg-black/20 p-0.5">
             <button
               type="button"
               onClick={() => void handleRateChange('dollar')}
@@ -293,11 +303,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               نوبیتکس
             </button>
           </div>
-          <p className={tileValueCls}>
-            <span dir="ltr">{formatToman(rateValueToman)}</span>
-            <span className={unitCls}>تومان</span>
-          </p>
-          <TileFooter trend={trends.rate} />
         </div>
 
         <div className={tileCls}>
@@ -306,7 +311,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatUsdNumber(latest?.globalOunceUsd)}</span>
             <span className={unitCls}>دلار</span>
           </p>
-          <TileFooter trend={trends.ounce} />
+          <TileTrend trend={trends.ounce} />
         </div>
 
         <div className={tileCls}>
@@ -318,7 +323,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(latest?.tgjuGold18Toman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
-          <TileFooter trend={trends.tgjuGold} />
+          <TileTrend trend={trends.tgjuGold} />
         </div>
 
         <div className={tileCls}>
@@ -330,7 +335,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(latest?.digikalaGold18Toman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
-          <TileFooter trend={trends.digikalaGold} />
+          <TileTrend trend={trends.digikalaGold} />
         </div>
 
         <div className={tileCls}>
@@ -339,7 +344,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{latest?.btcUsd == null ? '—' : formatUsdNumber(latest.btcUsd)}</span>
             <span className={unitCls}>دلار</span>
           </p>
-          <TileFooter trend={trends.btc} />
+          <TileTrend trend={trends.btc} />
         </div>
       </section>
 
