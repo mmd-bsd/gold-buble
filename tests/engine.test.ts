@@ -299,7 +299,7 @@ test('Nobitex stats parser converts Rial to Toman and keeps the signed day chang
   assert.equal(parseNobitexStats(null), null);
 });
 
-test('BTC trend prefers today live samples and falls back to daily closes', () => {
+test('BTC trend uses today samples plus the previous close baseline', () => {
   const now = Date.UTC(2026, 11, 6, 12, 0, 0);
   const dayStart = tehranDayStartMs(now);
 
@@ -312,7 +312,6 @@ test('BTC trend prefers today live samples and falls back to daily closes', () =
   );
 
   const today = buildBtcTrend({ live, backfill: [], latest: live[2], now });
-  assert.equal(today.mode, 'today');
   assert.deepEqual(today.values, [100, 105, 110]);
   assert.equal(today.changePercent, 2.5);
 
@@ -323,20 +322,16 @@ test('BTC trend prefers today live samples and falls back to daily closes', () =
     })
   );
 
-  const recent = buildBtcTrend({ live: live.slice(0, 2), backfill, latest: live[1], now });
-  assert.equal(recent.mode, 'recent');
-  assert.equal(recent.values.length, 7);
-  assert.equal(recent.values[recent.values.length - 1], 99);
-  assert.notEqual(recent.changePercent, null);
+  const withBaseline = buildBtcTrend({ live: live.slice(0, 1), backfill, latest: live[0], now });
+  assert.deepEqual(withBaseline.values, [99, 100]);
 
   assert.deepEqual(buildBtcTrend({ live: [], backfill: [], latest: null, now }), {
     values: [],
-    mode: 'recent',
     changePercent: null,
   });
 });
 
-test('Series trend falls back to live values when backfill lacks the field', () => {
+test('Series trend prepends the previous close and derives the day change', () => {
   const now = Date.UTC(2026, 11, 6, 12, 0, 0);
   const dayStart = tehranDayStartMs(now);
   const live = [0, 1].map((index) =>
@@ -346,15 +341,29 @@ test('Series trend falls back to live values when backfill lacks the field', () 
     })
   );
 
-  const trend = buildSeriesTrend({
+  const withoutBaseline = buildSeriesTrend({
     live,
     backfill: [makeMeasurement({ timestamp: dayStart - 86_400_000, digikalaGold18Toman: null })],
     field: (record) => record.digikalaGold18Toman,
     now,
   });
+  assert.deepEqual(withoutBaseline.values, [24_000_000, 24_001_000]);
 
-  assert.equal(trend.mode, 'recent');
-  assert.deepEqual(trend.values, [24_000_000, 24_001_000]);
+  const withBaseline = buildSeriesTrend({
+    live,
+    backfill: [
+      makeMeasurement({ timestamp: dayStart - 86_400_000, digikalaGold18Toman: 24_010_000 }),
+    ],
+    field: (record) => record.digikalaGold18Toman,
+    now,
+  });
+  assert.deepEqual(withBaseline.values, [24_010_000, 24_000_000, 24_001_000]);
+  assert.equal(withBaseline.changePercent, -0.04);
+
+  assert.deepEqual(
+    buildSeriesTrend({ live: [], backfill: [], field: (record) => record.btcUsd, now }),
+    { values: [], changePercent: null }
+  );
 });
 
 test('BTC movement alone is not deduplicated', () => {

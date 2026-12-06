@@ -5,7 +5,6 @@ import type { MeasurementRecord, SeriesTrend } from './types.ts';
 const TEHRAN_OFFSET_MS = 3.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_TREND_POINTS = 40;
-const RECENT_DAYS = 7;
 
 export function tehranDayStartMs(now: number): number {
   return Math.floor((now + TEHRAN_OFFSET_MS) / DAY_MS) * DAY_MS - TEHRAN_OFFSET_MS;
@@ -34,9 +33,9 @@ export interface SeriesTrendInput {
 }
 
 /**
- * Builds a tile sparkline from one measurement field. Prefers today's live
- * samples (Tehran day) once at least three exist; otherwise falls back to the
- * last seven daily backfill values, then to the last live values. Returns
+ * Builds today's tile sparkline from one measurement field. Uses today's live
+ * samples (Tehran day) and prepends the most recent pre-today value as the
+ * baseline, so the day change is available even on the first load. Returns
  * empty values instead of throwing when no usable data exists.
  */
 export function buildSeriesTrend(input: SeriesTrendInput): SeriesTrend {
@@ -52,19 +51,20 @@ export function buildSeriesTrend(input: SeriesTrendInput): SeriesTrend {
     .sort((a, b) => a.timestamp - b.timestamp)
     .map((point) => field(point) as number);
 
-  let values: number[];
-  let mode: 'today' | 'recent';
-  if (todayValues.length >= 3) {
-    mode = 'today';
-    values = downsampleValues(todayValues);
-  } else {
-    mode = 'recent';
-    const dailyValues = backfill.map(field).filter(isValid).slice(-RECENT_DAYS);
-    values =
-      dailyValues.length >= 2
-        ? dailyValues
-        : live.map(field).filter(isValid).slice(-RECENT_DAYS);
+  // Most recent value before today (yesterday's close), from either the daily
+  // backfill or persisted live samples.
+  let baseline: number | null = null;
+  let baselineTs = -Infinity;
+  for (const point of [...backfill, ...live]) {
+    if (point.timestamp >= dayStart) continue;
+    const value = field(point);
+    if (isValid(value) && point.timestamp > baselineTs) {
+      baseline = value;
+      baselineTs = point.timestamp;
+    }
   }
+
+  const values = downsampleValues(baseline !== null ? [baseline, ...todayValues] : todayValues);
 
   let changePercent =
     typeof providedChange === 'number' && Number.isFinite(providedChange) ? providedChange : null;
@@ -75,7 +75,7 @@ export function buildSeriesTrend(input: SeriesTrendInput): SeriesTrend {
     changePercent = Number((((last - first) / first) * 100).toFixed(2));
   }
 
-  return { values, mode, changePercent };
+  return { values, changePercent };
 }
 
 /** BTC-specific wrapper: uses TGJU's day change when it is available. */

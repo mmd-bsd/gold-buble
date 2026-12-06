@@ -14,7 +14,7 @@ import {
   getDataQualityLabel,
   getReferenceModeLabel,
 } from '../utils/formatters';
-import { MiniSparkline, toneForSeries } from './MiniSparkline';
+import { MiniSparkline, toneForSeries, type SparklineTone } from './MiniSparkline';
 
 interface DashboardViewProps {
   snapshot: MarketSnapshot | null;
@@ -30,12 +30,49 @@ const tileLabelCls = 'text-[11px] font-medium leading-tight text-slate-400';
 const tileValueCls = 'mt-2 text-[19px] font-bold leading-none tabular-nums text-slate-50';
 const unitCls = 'ms-1 text-[10.5px] font-normal text-slate-500';
 
-const TileSparkline: React.FC<{ trend: SeriesTrend }> = ({ trend }) => (
-  <MiniSparkline
-    values={trend.values}
-    tone={toneForSeries(trend.values)}
-    className="mt-1.5 h-6 w-full"
-  />
+function toneForChange(trend: SeriesTrend): SparklineTone {
+  const change = trend.changePercent;
+  if (change === null) return toneForSeries(trend.values);
+  if (change > 0) return 'up';
+  if (change < 0) return 'down';
+  return 'flat';
+}
+
+const ChangeChip: React.FC<{ changePercent: number | null }> = ({ changePercent }) => {
+  if (changePercent === null) return null;
+  const toneClass =
+    changePercent === 0
+      ? 'border-white/10 bg-white/[0.04] text-slate-300'
+      : changePercent > 0
+        ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
+        : 'border-red-400/25 bg-red-400/10 text-red-200';
+
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1 py-0.5 text-[9.5px] font-bold tabular-nums ${toneClass}`}
+    >
+      {changePercent > 0 ? (
+        <ArrowUpRight className="h-2.5 w-2.5" />
+      ) : changePercent < 0 ? (
+        <ArrowDownRight className="h-2.5 w-2.5" />
+      ) : (
+        <Minus className="h-2.5 w-2.5" />
+      )}
+      <span dir="ltr">{formatPercent(changePercent, true)}</span>
+    </span>
+  );
+};
+
+/** Uniform tile footer: today's sparkline plus the signed day change. */
+const TileFooter: React.FC<{ trend: SeriesTrend }> = ({ trend }) => (
+  <div className="mt-1.5 flex items-center gap-1">
+    <MiniSparkline
+      values={trend.values}
+      tone={toneForChange(trend)}
+      className="h-6 min-w-0 flex-1"
+    />
+    <ChangeChip changePercent={trend.changePercent} />
+  </div>
 );
 
 function statusDotClass(status: string | undefined): string {
@@ -160,16 +197,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         ? latest?.usdtToman
         : latest?.usdToman;
 
-  // Price-direction colors: green when BTC rises today, red when it falls.
-  // This is intentionally the opposite of the bubble convention above.
-  const btcChange = trends.btc.changePercent;
-  const btcChipClass =
-    btcChange === null || btcChange === 0
-      ? 'border-white/10 bg-white/[0.04] text-slate-300'
-      : btcChange > 0
-        ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
-        : 'border-red-400/25 bg-red-400/10 text-red-200';
-
   const basisButtonClass = (active: boolean) =>
     `min-w-0 flex-1 whitespace-nowrap rounded-full px-1 py-0.5 text-[9px] font-semibold transition-colors ${
       active ? 'bg-white/[0.09] text-amber-200' : 'text-slate-400 hover:text-slate-200'
@@ -177,6 +204,145 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-3 md:space-y-4">
+      {/* Compact hero */}
+      <section className={`relative overflow-hidden rounded-2xl border px-3.5 py-3.5 md:px-5 md:py-4 ${bubbleSurfaceClass}`}>
+        <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-slate-300">
+            <span className={`h-1.5 w-1.5 rounded-full ${qualityDotClass(latest?.dataQuality)}`} />
+            {latest ? getDataQualityLabel(latest.dataQuality) : 'در حال دریافت'}
+          </span>
+          <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-slate-400">
+            {latest ? getReferenceModeLabel(latest.referenceMode) : '—'}
+          </span>
+          <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-slate-400">
+            مبنا: {rateBasisLabel}
+          </span>
+        </div>
+
+        <p className="mt-2 text-[11.5px] font-medium text-slate-400">حباب هر گرم طلای 18 عیار</p>
+        <div className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1">
+          <span
+            dir="ltr"
+            className={`text-[38px] font-extrabold leading-none tracking-tight tabular-nums sm:text-5xl ${bubbleColorClass}`}
+          >
+            {bubbleMissing ? '—' : formatToman(latest?.bubbleToman, true)}
+          </span>
+          <span className="pb-1 text-[11px] font-medium text-slate-400">تومان / گرم</span>
+          {latest?.bubblePercent !== null && latest?.bubblePercent !== undefined && (
+            <span
+              className={`mb-0.5 inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11.5px] font-bold tabular-nums ${
+                bubbleSign === 'positive'
+                  ? 'border-red-400/25 bg-red-400/10 text-red-200'
+                  : bubbleSign === 'negative'
+                    ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
+                    : 'border-white/10 bg-white/[0.04] text-slate-200'
+              }`}
+            >
+              {bubbleSign === 'positive' && <ArrowUpRight className="h-3 w-3" />}
+              {bubbleSign === 'negative' && <ArrowDownRight className="h-3 w-3" />}
+              {(bubbleSign === 'zero' || isNearZero) && <Minus className="h-3 w-3" />}
+              <span dir="ltr">{formatPercent(latest.bubblePercent, true)}</span>
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* Compact rate tiles — all visible on the first screen */}
+      <section aria-label="اطلاعات لحظه‌ای بازار" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-7">
+        <div className={tileCls}>
+          <p className={tileLabelCls}>قیمت تئوری 18 عیار</p>
+          <p className={tileValueCls}>
+            <span dir="ltr">{formatToman(latest?.theoreticalPriceToman)}</span>
+            <span className={unitCls}>تومان</span>
+          </p>
+          <TileFooter trend={trends.theoretical} />
+        </div>
+
+        <div className={`${tileCls} border-amber-400/25 bg-gradient-to-b from-amber-400/[0.07] to-panel`}>
+          <p className={tileLabelCls}>قیمت مرجع داخلی</p>
+          <p className={`${tileValueCls} text-amber-200`}>
+            <span dir="ltr">{formatToman(latest?.referencePriceToman)}</span>
+            <span className={unitCls}>تومان</span>
+          </p>
+          <TileFooter trend={trends.reference} />
+        </div>
+
+        <div className={tileCls}>
+          <p className={tileLabelCls}>{rateBasisLabel}</p>
+          <div className="mt-1 flex w-full rounded-full border border-white/[0.08] bg-black/20 p-0.5">
+            <button
+              type="button"
+              onClick={() => void handleRateChange('dollar')}
+              className={basisButtonClass(rateSource === 'dollar')}
+            >
+              دلار
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRateChange('tether')}
+              className={basisButtonClass(rateSource === 'tether')}
+            >
+              تتر
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRateChange('nobitex_tether')}
+              className={basisButtonClass(rateSource === 'nobitex_tether')}
+            >
+              نوبیتکس
+            </button>
+          </div>
+          <p className={tileValueCls}>
+            <span dir="ltr">{formatToman(rateValueToman)}</span>
+            <span className={unitCls}>تومان</span>
+          </p>
+          <TileFooter trend={trends.rate} />
+        </div>
+
+        <div className={tileCls}>
+          <p className={tileLabelCls}>انس جهانی طلا</p>
+          <p className={tileValueCls}>
+            <span dir="ltr">{formatUsdNumber(latest?.globalOunceUsd)}</span>
+            <span className={unitCls}>دلار</span>
+          </p>
+          <TileFooter trend={trends.ounce} />
+        </div>
+
+        <div className={tileCls}>
+          <div className="flex items-center justify-between gap-1">
+            <p className={tileLabelCls}>طلای 18 TGJU</p>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(tgju?.status)}`} />
+          </div>
+          <p className={tileValueCls}>
+            <span dir="ltr">{formatToman(latest?.tgjuGold18Toman)}</span>
+            <span className={unitCls}>تومان</span>
+          </p>
+          <TileFooter trend={trends.tgjuGold} />
+        </div>
+
+        <div className={tileCls}>
+          <div className="flex items-center justify-between gap-1">
+            <p className={tileLabelCls}>طلای 18 دیجی‌کالا</p>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(digikala?.status)}`} />
+          </div>
+          <p className={tileValueCls}>
+            <span dir="ltr">{formatToman(latest?.digikalaGold18Toman)}</span>
+            <span className={unitCls}>تومان</span>
+          </p>
+          <TileFooter trend={trends.digikalaGold} />
+        </div>
+
+        <div className={tileCls}>
+          <p className={tileLabelCls}>بیتکوین (BTC)</p>
+          <p className={tileValueCls}>
+            <span dir="ltr">{latest?.btcUsd == null ? '—' : formatUsdNumber(latest.btcUsd)}</span>
+            <span className={unitCls}>دلار</span>
+          </p>
+          <TileFooter trend={trends.btc} />
+        </div>
+      </section>
+
       {(discrepancy?.active || latest?.dataQuality === 'unavailable' || latest?.dataQuality === 'cached' || latest?.dataQuality === 'delayed') && (
         <section className="rounded-xl border border-amber-400/25 bg-amber-400/[0.055] px-3.5 py-3">
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -250,168 +416,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {selectionError && <p className="mt-1.5 text-[11px] text-red-300">{selectionError}</p>}
         </section>
       )}
-
-      {/* Compact hero */}
-      <section className={`relative overflow-hidden rounded-2xl border px-3.5 py-3.5 md:px-5 md:py-4 ${bubbleSurfaceClass}`}>
-        <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-slate-300">
-            <span className={`h-1.5 w-1.5 rounded-full ${qualityDotClass(latest?.dataQuality)}`} />
-            {latest ? getDataQualityLabel(latest.dataQuality) : 'در حال دریافت'}
-          </span>
-          <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-slate-400">
-            {latest ? getReferenceModeLabel(latest.referenceMode) : '—'}
-          </span>
-          <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-slate-400">
-            مبنا: {rateBasisLabel}
-          </span>
-        </div>
-
-        <p className="mt-2 text-[11.5px] font-medium text-slate-400">حباب هر گرم طلای 18 عیار</p>
-        <div className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1">
-          <span
-            dir="ltr"
-            className={`text-[38px] font-extrabold leading-none tracking-tight tabular-nums sm:text-5xl ${bubbleColorClass}`}
-          >
-            {bubbleMissing ? '—' : formatToman(latest?.bubbleToman, true)}
-          </span>
-          <span className="pb-1 text-[11px] font-medium text-slate-400">تومان / گرم</span>
-          {latest?.bubblePercent !== null && latest?.bubblePercent !== undefined && (
-            <span
-              className={`mb-0.5 inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11.5px] font-bold tabular-nums ${
-                bubbleSign === 'positive'
-                  ? 'border-red-400/25 bg-red-400/10 text-red-200'
-                  : bubbleSign === 'negative'
-                    ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
-                    : 'border-white/10 bg-white/[0.04] text-slate-200'
-              }`}
-            >
-              {bubbleSign === 'positive' && <ArrowUpRight className="h-3 w-3" />}
-              {bubbleSign === 'negative' && <ArrowDownRight className="h-3 w-3" />}
-              {(bubbleSign === 'zero' || isNearZero) && <Minus className="h-3 w-3" />}
-              <span dir="ltr">{formatPercent(latest.bubblePercent, true)}</span>
-            </span>
-          )}
-        </div>
-      </section>
-
-      {/* Compact rate tiles — all visible on the first screen */}
-      <section aria-label="اطلاعات لحظه‌ای بازار" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-7">
-        <div className={tileCls}>
-          <p className={tileLabelCls}>قیمت تئوری 18 عیار</p>
-          <p className={tileValueCls}>
-            <span dir="ltr">{formatToman(latest?.theoreticalPriceToman)}</span>
-            <span className={unitCls}>تومان</span>
-          </p>
-          <TileSparkline trend={trends.theoretical} />
-        </div>
-
-        <div className={`${tileCls} border-amber-400/25 bg-gradient-to-b from-amber-400/[0.07] to-panel`}>
-          <p className={tileLabelCls}>قیمت مرجع داخلی</p>
-          <p className={`${tileValueCls} text-amber-200`}>
-            <span dir="ltr">{formatToman(latest?.referencePriceToman)}</span>
-            <span className={unitCls}>تومان</span>
-          </p>
-          <TileSparkline trend={trends.reference} />
-        </div>
-
-        <div className={tileCls}>
-          <p className={tileLabelCls}>{rateBasisLabel}</p>
-          <div className="mt-1 flex w-full rounded-full border border-white/[0.08] bg-black/20 p-0.5">
-            <button
-              type="button"
-              onClick={() => void handleRateChange('dollar')}
-              className={basisButtonClass(rateSource === 'dollar')}
-            >
-              دلار
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleRateChange('tether')}
-              className={basisButtonClass(rateSource === 'tether')}
-            >
-              تتر
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleRateChange('nobitex_tether')}
-              className={basisButtonClass(rateSource === 'nobitex_tether')}
-            >
-              نوبیتکس
-            </button>
-          </div>
-          <p className={tileValueCls}>
-            <span dir="ltr">{formatToman(rateValueToman)}</span>
-            <span className={unitCls}>تومان</span>
-          </p>
-          <TileSparkline trend={trends.rate} />
-        </div>
-
-        <div className={tileCls}>
-          <p className={tileLabelCls}>انس جهانی طلا</p>
-          <p className={tileValueCls}>
-            <span dir="ltr">{formatUsdNumber(latest?.globalOunceUsd)}</span>
-            <span className={unitCls}>دلار</span>
-          </p>
-          <TileSparkline trend={trends.ounce} />
-        </div>
-
-        <div className={tileCls}>
-          <div className="flex items-center justify-between gap-1">
-            <p className={tileLabelCls}>طلای 18 TGJU</p>
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(tgju?.status)}`} />
-          </div>
-          <p className={tileValueCls}>
-            <span dir="ltr">{formatToman(latest?.tgjuGold18Toman)}</span>
-            <span className={unitCls}>تومان</span>
-          </p>
-          <TileSparkline trend={trends.tgjuGold} />
-        </div>
-
-        <div className={tileCls}>
-          <div className="flex items-center justify-between gap-1">
-            <p className={tileLabelCls}>طلای 18 دیجی‌کالا</p>
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass(digikala?.status)}`} />
-          </div>
-          <p className={tileValueCls}>
-            <span dir="ltr">{formatToman(latest?.digikalaGold18Toman)}</span>
-            <span className={unitCls}>تومان</span>
-          </p>
-          <TileSparkline trend={trends.digikalaGold} />
-        </div>
-
-        <div className={tileCls}>
-          <p className={tileLabelCls}>بیتکوین (BTC)</p>
-          <p className={tileValueCls}>
-            <span dir="ltr">{latest?.btcUsd == null ? '—' : formatUsdNumber(latest.btcUsd)}</span>
-            <span className={unitCls}>دلار</span>
-          </p>
-          <div className="mt-1.5 flex items-center gap-1">
-            <MiniSparkline
-              values={trends.btc.values}
-              tone={toneForSeries(trends.btc.values)}
-              className="h-6 min-w-0 flex-1"
-            />
-            {btcChange !== null && (
-              <span
-                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1 py-0.5 text-[9.5px] font-bold tabular-nums ${btcChipClass}`}
-              >
-                {btcChange > 0 ? (
-                  <ArrowUpRight className="h-2.5 w-2.5" />
-                ) : btcChange < 0 ? (
-                  <ArrowDownRight className="h-2.5 w-2.5" />
-                ) : (
-                  <Minus className="h-2.5 w-2.5" />
-                )}
-                <span dir="ltr">{formatPercent(btcChange, true)}</span>
-              </span>
-            )}
-            <span className="shrink-0 text-[9px] font-medium text-slate-500">
-              {trends.btc.mode === 'today' ? 'امروز' : '7 روز'}
-            </span>
-          </div>
-        </div>
-      </section>
 
       {bubbleMissing && latest?.dataQuality === 'unavailable' && (
         <p className="flex items-center gap-1.5 text-[11px] text-amber-300">

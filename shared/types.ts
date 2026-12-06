@@ -188,10 +188,9 @@ export interface HistoryResponse {
   totalCount: number;
 }
 
-/** Small price-trend series for a dashboard tile sparkline. */
+/** Today's price trend for a dashboard tile sparkline. */
 export interface SeriesTrend {
   values: number[];
-  mode: 'today' | 'recent';
   changePercent: number | null;
 }
 
