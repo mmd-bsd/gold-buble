@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildBtcTrend } from '../../shared/btcTrend.ts';
+import { buildBtcTrend, buildSeriesTrend } from '../../shared/btcTrend.ts';
 import { mergeAndValidateSettings, VALID_SOURCES } from '../../shared/defaults.ts';
 import { evaluateVolatilityRules } from '../../shared/engine/alerts.ts';
 import { getHistoryResponse, isDuplicateMeasurement, mergeMeasurements } from '../../shared/history.ts';
@@ -9,6 +9,7 @@ import type {
   AlertRuleRecord,
   AppSettings,
   ChartRange,
+  DashboardTrends,
   HistoryResponse,
   MarketApiResponse,
   MarketSnapshot,
@@ -305,16 +306,51 @@ export function useMarketData() {
     return getHistoryResponse(mergeMeasurements(backfill, live), chartRange, Date.now());
   }, [backfill, chartRange, live]);
 
-  const btcTrend = useMemo(
-    () =>
-      buildBtcTrend({
+  const trends = useMemo<DashboardTrends>(() => {
+    const now = Date.now();
+    const basis = settings.usdRateSource;
+    const rateField = (record: MeasurementRecord): number | null =>
+      basis === 'dollar'
+        ? record.usdToman
+        : basis === 'tether'
+          ? record.usdtToman
+          : (record.usdtNobitexToman ?? record.usdtToman ?? record.usdToman);
+
+    return {
+      theoretical: buildSeriesTrend({
         live,
         backfill,
-        latest: snapshot?.latest ?? null,
-        now: Date.now(),
+        field: (record) => record.theoreticalPriceToman,
+        now,
       }),
-    [backfill, live, snapshot]
-  );
+      reference: buildSeriesTrend({
+        live,
+        backfill,
+        field: (record) => record.referencePriceToman,
+        now,
+      }),
+      rate: buildSeriesTrend({ live, backfill, field: rateField, now }),
+      ounce: buildSeriesTrend({
+        live,
+        backfill,
+        field: (record) => record.globalOunceUsd,
+        now,
+      }),
+      tgjuGold: buildSeriesTrend({
+        live,
+        backfill,
+        field: (record) => record.tgjuGold18Toman,
+        now,
+      }),
+      digikalaGold: buildSeriesTrend({
+        live,
+        backfill,
+        field: (record) => record.digikalaGold18Toman,
+        now,
+      }),
+      btc: buildBtcTrend({ live, backfill, latest: snapshot?.latest ?? null, now }),
+    };
+  }, [backfill, live, settings.usdRateSource, snapshot]);
 
   const refreshNow = useCallback(async () => {
     setRefreshing(true);
@@ -438,7 +474,7 @@ export function useMarketData() {
   return {
     snapshot,
     history,
-    btcTrend,
+    trends,
     chartRange,
     setChartRange,
     alerts,

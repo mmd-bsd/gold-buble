@@ -15,7 +15,7 @@ import {
   tgjuRialPerGramToToman,
   usdRialToToman,
 } from '../shared/engine/normalization.ts';
-import { buildBtcTrend, tehranDayStartMs } from '../shared/btcTrend.ts';
+import { buildBtcTrend, buildSeriesTrend, tehranDayStartMs } from '../shared/btcTrend.ts';
 import { buildBackfillMeasurements } from '../shared/backfill.ts';
 import { isDuplicateMeasurement } from '../shared/history.ts';
 import { parseNobitexStats } from '../server/collectors/nobitex.ts';
@@ -334,6 +334,27 @@ test('BTC trend prefers today live samples and falls back to daily closes', () =
     mode: 'recent',
     changePercent: null,
   });
+});
+
+test('Series trend falls back to live values when backfill lacks the field', () => {
+  const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+  const dayStart = tehranDayStartMs(now);
+  const live = [0, 1].map((index) =>
+    makeMeasurement({
+      timestamp: dayStart + (index + 1) * 1000,
+      digikalaGold18Toman: 24_000_000 + index * 1000,
+    })
+  );
+
+  const trend = buildSeriesTrend({
+    live,
+    backfill: [makeMeasurement({ timestamp: dayStart - 86_400_000, digikalaGold18Toman: null })],
+    field: (record) => record.digikalaGold18Toman,
+    now,
+  });
+
+  assert.equal(trend.mode, 'recent');
+  assert.deepEqual(trend.values, [24_000_000, 24_001_000]);
 });
 
 test('BTC movement alone is not deduplicated', () => {

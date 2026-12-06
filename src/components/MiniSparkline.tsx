@@ -15,6 +15,18 @@ const TONE_CLASS: Record<SparklineTone, string> = {
   empty: 'text-slate-600',
 };
 
+/** Green when the series ends higher than it starts, red when lower. */
+export function toneForSeries(values: number[]): SparklineTone {
+  const clean = values.filter((value) => typeof value === 'number' && Number.isFinite(value));
+  if (clean.length === 0) return 'empty';
+  if (clean.length === 1) return 'flat';
+  const first = clean[0];
+  const last = clean[clean.length - 1];
+  if (last > first) return 'up';
+  if (last < first) return 'down';
+  return 'flat';
+}
+
 const WIDTH = 100;
 const HEIGHT = 22;
 const PAD_Y = 3;

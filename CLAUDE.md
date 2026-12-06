@@ -81,10 +81,10 @@ Nobitex (`apiv2.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls`) is fe
 ### Frontend
 
 - No router: `src/App.tsx` owns the active tab (dashboard/charts/alerts/settings).
-- The dashboard is intentionally a single screen: compact hero and seven small rate tiles without descriptive sub-labels, including a BTC/USD tile with a day-direction sparkline. There is no chart on the dashboard; all charts live on the Charts tab. Do not reintroduce paragraph descriptions under the numbers.
+- The dashboard is intentionally a single screen: compact hero and seven rate tiles without descriptive sub-labels, each with a small day-direction sparkline. The BTC/USD tile also has a signed day-change chip. There is no chart on the dashboard; all charts live on the Charts tab. Do not reintroduce paragraph descriptions under the numbers.
 - UI is Persian/RTL and dark-only (`#0B0F17`). All numerals are Latin (`en-US`): amounts use compact K/M notation via `formatToman`/`formatCompactNumber`, dates use the Persian calendar with Latin digits (`fa-IR-u-ca-persian-nu-latn`), and negative currency uses U+2212 `−`. New UI copy should be Persian but must not use Persian digits.
 - Charts use `lightweight-charts` in `BubbleChartPanel`; it receives already-downsampled `MeasurementRecord[]`.
-- The BTC sparkline is dependency-free (`MiniSparkline` + pure `shared/btcTrend.ts`). It shows today's live samples once ≥3 exist (Tehran day), else the last 7 TGJU daily closes. Price direction is green-up/red-down, intentionally opposite the bubble red/green convention.
+- Tile sparklines are dependency-free (`MiniSparkline` + pure `shared/btcTrend.ts` via `buildSeriesTrend`). Each shows today's live samples once ≥3 exist (Tehran day), else the last 7 daily backfill values, then recent live values. Line color is green-up/red-down (series direction), intentionally opposite the bubble red/green convention.
 - Tailwind v4 through `@tailwindcss/vite` — no `tailwind.config`; theme tokens live in `src/index.css`. Typography is Estedad for Persian/numerals with IBM Plex Mono for Latin-only technical strings, loaded from Google Fonts in `index.html`.
 - PWA: `vite-plugin-pwa` generates the manifest/service worker for installability only. There is no push service worker; keep `navigateFallbackDenylist` for `/api/`.
 - `vite.config.ts` has a build-only plugin copying `src/assets` into `dist/src/assets` for root-relative image URLs. `DISABLE_HMR=true` intentionally disables HMR/file watching; treat it as expected.

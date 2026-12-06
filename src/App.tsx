@@ -15,7 +15,7 @@ export default function App() {
   const {
     snapshot,
     history,
-    btcTrend,
+    trends,
     chartRange,
     setChartRange,
     alerts,
@@ -138,7 +138,7 @@ export default function App() {
             {activeTab === 'dashboard' && (
               <DashboardView
                 snapshot={snapshot}
-                btcTrend={btcTrend}
+                trends={trends}
                 onSelectReference={selectReferenceSource}
                 rateSource={settings.usdRateSource}
                 onRateSourceChange={async (source) => {

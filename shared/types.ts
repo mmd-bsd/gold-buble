@@ -188,11 +188,23 @@ export interface HistoryResponse {
   totalCount: number;
 }
 
-/** Small BTC trend series for the dashboard sparkline. */
-export interface BtcTrend {
+/** Small price-trend series for a dashboard tile sparkline. */
+export interface SeriesTrend {
   values: number[];
   mode: 'today' | 'recent';
   changePercent: number | null;
+}
+
+export type BtcTrend = SeriesTrend;
+
+export interface DashboardTrends {
+  theoretical: SeriesTrend;
+  reference: SeriesTrend;
+  rate: SeriesTrend;
+  ounce: SeriesTrend;
+  tgjuGold: SeriesTrend;
+  digikalaGold: SeriesTrend;
+  btc: SeriesTrend;
 }
 
 /**

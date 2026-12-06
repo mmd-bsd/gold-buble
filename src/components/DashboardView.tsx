@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Minus, SlidersHorizontal } from 'lucide-react';
-import type { BtcTrend, MarketSnapshot, PreferredSource, UsdRateSource } from '../../shared/types.ts';
+import type {
+  DashboardTrends,
+  MarketSnapshot,
+  PreferredSource,
+  SeriesTrend,
+  UsdRateSource,
+} from '../../shared/types.ts';
 import {
   formatPercent,
   formatToman,
@@ -8,21 +14,29 @@ import {
   getDataQualityLabel,
   getReferenceModeLabel,
 } from '../utils/formatters';
-import { MiniSparkline, type SparklineTone } from './MiniSparkline';
+import { MiniSparkline, toneForSeries } from './MiniSparkline';
 
 interface DashboardViewProps {
   snapshot: MarketSnapshot | null;
-  btcTrend: BtcTrend;
+  trends: DashboardTrends;
   onSelectReference: (mode: PreferredSource | 'manual', manualPrice?: number) => Promise<void>;
   rateSource: UsdRateSource;
   onRateSourceChange: (source: UsdRateSource) => Promise<void>;
 }
 
 const tileCls =
-  'rounded-xl border border-white/[0.07] bg-panel px-3 py-2 transition-colors hover:border-white/[0.12]';
-const tileLabelCls = 'text-[10.5px] font-medium leading-tight text-slate-400';
-const tileValueCls = 'mt-1.5 text-[17px] font-bold leading-none tabular-nums text-slate-50';
-const unitCls = 'ms-1 text-[10px] font-normal text-slate-500';
+  'rounded-xl border border-white/[0.07] bg-panel px-3.5 py-2.5 transition-colors hover:border-white/[0.12]';
+const tileLabelCls = 'text-[11px] font-medium leading-tight text-slate-400';
+const tileValueCls = 'mt-2 text-[19px] font-bold leading-none tabular-nums text-slate-50';
+const unitCls = 'ms-1 text-[10.5px] font-normal text-slate-500';
+
+const TileSparkline: React.FC<{ trend: SeriesTrend }> = ({ trend }) => (
+  <MiniSparkline
+    values={trend.values}
+    tone={toneForSeries(trend.values)}
+    className="mt-1.5 h-6 w-full"
+  />
+);
 
 function statusDotClass(status: string | undefined): string {
   switch (status) {
@@ -54,7 +68,7 @@ function qualityDotClass(quality: string | undefined): string {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   snapshot,
-  btcTrend,
+  trends,
   onSelectReference,
   rateSource,
   onRateSourceChange,
@@ -148,15 +162,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Price-direction colors: green when BTC rises today, red when it falls.
   // This is intentionally the opposite of the bubble convention above.
-  const btcChange = btcTrend.changePercent;
-  const btcTone: SparklineTone =
-    btcTrend.values.length === 0
-      ? 'empty'
-      : btcChange === null || btcChange === 0
-        ? 'flat'
-        : btcChange > 0
-          ? 'up'
-          : 'down';
+  const btcChange = trends.btc.changePercent;
   const btcChipClass =
     btcChange === null || btcChange === 0
       ? 'border-white/10 bg-white/[0.04] text-slate-300'
@@ -297,6 +303,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(latest?.theoreticalPriceToman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
+          <TileSparkline trend={trends.theoretical} />
         </div>
 
         <div className={`${tileCls} border-amber-400/25 bg-gradient-to-b from-amber-400/[0.07] to-panel`}>
@@ -305,6 +312,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(latest?.referencePriceToman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
+          <TileSparkline trend={trends.reference} />
         </div>
 
         <div className={tileCls}>
@@ -336,6 +344,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(rateValueToman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
+          <TileSparkline trend={trends.rate} />
         </div>
 
         <div className={tileCls}>
@@ -344,6 +353,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatUsdNumber(latest?.globalOunceUsd)}</span>
             <span className={unitCls}>دلار</span>
           </p>
+          <TileSparkline trend={trends.ounce} />
         </div>
 
         <div className={tileCls}>
@@ -355,6 +365,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(latest?.tgjuGold18Toman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
+          <TileSparkline trend={trends.tgjuGold} />
         </div>
 
         <div className={tileCls}>
@@ -366,6 +377,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{formatToman(latest?.digikalaGold18Toman)}</span>
             <span className={unitCls}>تومان</span>
           </p>
+          <TileSparkline trend={trends.digikalaGold} />
         </div>
 
         <div className={tileCls}>
@@ -374,8 +386,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span dir="ltr">{latest?.btcUsd == null ? '—' : formatUsdNumber(latest.btcUsd)}</span>
             <span className={unitCls}>دلار</span>
           </p>
-          <div className="mt-1 flex items-center gap-1">
-            <MiniSparkline values={btcTrend.values} tone={btcTone} className="h-5 min-w-0 flex-1" />
+          <div className="mt-1.5 flex items-center gap-1">
+            <MiniSparkline
+              values={trends.btc.values}
+              tone={toneForSeries(trends.btc.values)}
+              className="h-6 min-w-0 flex-1"
+            />
             {btcChange !== null && (
               <span
                 className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1 py-0.5 text-[9.5px] font-bold tabular-nums ${btcChipClass}`}
@@ -391,7 +407,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             )}
             <span className="shrink-0 text-[9px] font-medium text-slate-500">
-              {btcTrend.mode === 'today' ? 'امروز' : '7 روز'}
+              {trends.btc.mode === 'today' ? 'امروز' : '7 روز'}
             </span>
           </div>
         </div>
