@@ -10,10 +10,15 @@ import {
 import {
   digikalaRialPerMgToTomanPerGram,
   parsePositiveNumeric,
+  parseSignedNumeric,
   parseTgjuTehranTimestamp,
   tgjuRialPerGramToToman,
   usdRialToToman,
 } from '../shared/engine/normalization.ts';
+import { buildBtcTrend, tehranDayStartMs } from '../shared/btcTrend.ts';
+import { buildBackfillMeasurements } from '../shared/backfill.ts';
+import { isDuplicateMeasurement } from '../shared/history.ts';
+import { parseNobitexStats } from '../server/collectors/nobitex.ts';
 import type { AlertRuleUpdate, AlertEvaluationResult } from '../shared/engine/alerts.ts';
 import type { AlertRuleRecord, MeasurementRecord } from '../shared/types.ts';
 
@@ -39,6 +44,9 @@ function makeMeasurement(
     usdToman: 280_000,
     usdtIrr: null,
     usdtToman: null,
+    usdtNobitexToman: null,
+    btcUsd: null,
+    btcChangePercent: null,
     usdRateSource: 'dollar',
     globalOunceUsd: 3500,
     tgjuGold18Toman: 24_000_000,
@@ -261,4 +269,108 @@ test('Window rules skip anchors that are far older than the rule window', () => 
   });
 
   assert.equal(result.alerts.some((a) => a.ruleType === 'bubble_abs_change'), false);
+});
+
+test('Signed numeric parser handles negatives, percent signs and Persian digits', () => {
+  assert.equal(parseSignedNumeric('-5.12'), -5.12);
+  assert.equal(parseSignedNumeric('+0.84%'), 0.84);
+  assert.equal(parseSignedNumeric('−2.5'), -2.5);
+  assert.equal(parseSignedNumeric('۱٬۲۵۰.۵'), 1250.5);
+  assert.equal(parseSignedNumeric(0), 0);
+  assert.equal(parseSignedNumeric('0'), 0);
+  assert.equal(parseSignedNumeric('abc'), null);
+  assert.equal(parseSignedNumeric('5%x'), null);
+  assert.equal(parseSignedNumeric(null), null);
+});
+
+test('Nobitex stats parser converts Rial to Toman and keeps the signed day change', () => {
+  const parsed = parseNobitexStats({
+    status: 'ok',
+    stats: { 'usdt-rls': { latest: '3,012,350', dayChange: '-0.42' } },
+  });
+  assert.deepEqual(parsed, {
+    usdtRls: 3_012_350,
+    usdtToman: 301_235,
+    usdtChangePercent: -0.42,
+  });
+
+  assert.equal(parseNobitexStats({ status: 'failed', stats: {} }), null);
+  assert.equal(parseNobitexStats({ status: 'ok', stats: { 'usdt-rls': { latest: 'n/a' } } }), null);
+  assert.equal(parseNobitexStats(null), null);
+});
+
+test('BTC trend prefers today live samples and falls back to daily closes', () => {
+  const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+  const dayStart = tehranDayStartMs(now);
+
+  const live = [0, 1, 2].map((index) =>
+    makeMeasurement({
+      timestamp: dayStart + (index + 1) * 1000,
+      btcUsd: 100 + index * 5,
+      btcChangePercent: 2.5,
+    })
+  );
+
+  const today = buildBtcTrend({ live, backfill: [], latest: live[2], now });
+  assert.equal(today.mode, 'today');
+  assert.deepEqual(today.values, [100, 105, 110]);
+  assert.equal(today.changePercent, 2.5);
+
+  const backfill = [7, 6, 5, 4, 3, 2, 1].map((daysAgo) =>
+    makeMeasurement({
+      timestamp: dayStart - daysAgo * 86_400_000,
+      btcUsd: 100 - daysAgo,
+    })
+  );
+
+  const recent = buildBtcTrend({ live: live.slice(0, 2), backfill, latest: live[1], now });
+  assert.equal(recent.mode, 'recent');
+  assert.equal(recent.values.length, 7);
+  assert.equal(recent.values[recent.values.length - 1], 99);
+  assert.notEqual(recent.changePercent, null);
+
+  assert.deepEqual(buildBtcTrend({ live: [], backfill: [], latest: null, now }), {
+    values: [],
+    mode: 'recent',
+    changePercent: null,
+  });
+});
+
+test('BTC movement alone is not deduplicated', () => {
+  const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+  const base = makeMeasurement({ timestamp: now, btcUsd: 40_000 });
+  const moved = makeMeasurement({ timestamp: now + 30_000, btcUsd: 40_100 });
+  const same = makeMeasurement({ timestamp: now + 30_000, btcUsd: 40_000 });
+
+  assert.equal(isDuplicateMeasurement(base, moved), false);
+  assert.equal(isDuplicateMeasurement(base, same), true);
+});
+
+test('Backfill joins BTC closes and labels the Nobitex basis', () => {
+  const date = '2026/12/05';
+  const timestampMs = Date.parse('2026-12-05T14:00:00+03:30');
+  const day = (closeValue: number) => ({ dateGregorian: date, timestampMs, closeValue });
+
+  const records = buildBackfillMeasurements(
+    [day(1_300_000)],
+    [day(2_600_000_000)],
+    [day(3800)],
+    [day(1_300_000)],
+    'nobitex_tether',
+    [day(43_000)]
+  );
+
+  assert.equal(records.length, 1);
+  assert.equal(records[0].btcUsd, 43_000);
+  assert.equal(records[0].btcChangePercent, null);
+  assert.equal(records[0].usdtNobitexToman, null);
+  assert.equal(records[0].usdtToman, 130_000);
+  assert.equal(records[0].usdRateSource, 'nobitex_tether');
+
+  const withoutBtc = buildBackfillMeasurements(
+    [day(1_300_000)],
+    [day(2_600_000_000)],
+    [day(3800)]
+  );
+  assert.equal(withoutBtc[0].btcUsd, null);
 });

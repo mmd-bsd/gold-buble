@@ -105,7 +105,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onSaveSett
 
           <Field
             label="مبنای نرخ ارز در ارزش تئوری"
-            hint="دلار آزاد TGJU یا تتر (USDT) — قیمت هر دو از TGJU خوانده می‌شود"
+            hint="دلار آزاد TGJU، تتر TGJU یا تتر نوبیتکس. اگر نوبیتکس در دسترس نباشد، تتر TGJU و سپس دلار جایگزین می‌شود. تاریخ روزهای گذشته با سری تتر TGJU ساخته می‌شود."
           >
             <select
               value={form.usdRateSource}
@@ -113,7 +113,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onSaveSett
               className={controlCls}
             >
               <option value="dollar">دلار آزاد TGJU</option>
-              <option value="tether">تتر (USDT)</option>
+              <option value="tether">تتر TGJU (USDT)</option>
+              <option value="nobitex_tether">تتر نوبیتکس (USDT)</option>
             </select>
           </Field>
 

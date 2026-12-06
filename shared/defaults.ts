@@ -122,6 +122,7 @@ export const VALID_SOURCES: ReadonlySet<PreferredSource> = new Set<PreferredSour
 export const VALID_RATE_SOURCES: ReadonlySet<UsdRateSource> = new Set<UsdRateSource>([
   'dollar',
   'tether',
+  'nobitex_tether',
 ]);
 
 export interface SettingsValidation {

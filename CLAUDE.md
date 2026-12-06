@@ -22,7 +22,7 @@ The app is a static SPA plus one stateless serverless function. There is no data
 Two deployable pieces, no persistent server:
 
 - `npm run build` produces the React PWA in `dist/` (`vite.config.ts`).
-- `api/market.ts` is the only backend: a stateless Node handler that fetches TGJU + Digikala and returns raw collector readings. Vercel runs it as `/api/market`; `dev-server.ts` mounts the same handler for local development.
+- `api/market.ts` is the only backend: a stateless Node handler that fetches TGJU + Digikala (and Nobitex only when the Nobitex tether basis is requested) and returns raw collector readings. Vercel runs it as `/api/market`; `dev-server.ts` mounts the same handler for local development.
 
 All pricing math, history, settings, alert rules and alerts live in the browser. Nothing is stored server-side, so phone and desktop have independent data and there is no monitoring while the page is closed — this is intentional.
 
@@ -30,18 +30,19 @@ All pricing math, history, settings, alert rules and alerts live in the browser.
 
 `src/hooks/useMarketData.ts` is the single data layer:
 
-1. `GET /api/market?stale=<sec>[&history=1&days=730&rate=dollar|tether]` -> `MarketApiResponse` (`shared/types.ts`).
+1. `GET /api/market?stale=<sec>[&history=1&days=730&rate=dollar|tether|nobitex_tether]` -> `MarketApiResponse` (`shared/types.ts`).
 2. `shared/snapshot.ts` turns the two collector readings plus local settings into a `MeasurementRecord` and `MarketSnapshot`.
 3. New measurements are appended to local storage (deduped within 5 minutes, capped at 5,000 live points).
 4. `shared/engine/alerts.ts` evaluates enabled rules against that history; resulting alerts and rule cooldowns are persisted locally.
 5. `shared/history.ts` filters/downsamples local points for the chart range (max 600 points).
 6. The hook polls every `refreshIntervalSec` (default 30 s) while the page is open and refetches when the tab becomes visible.
 
-`history=1` additionally fetches up to 730 days (2 years) of TGJU daily closes (`shared/backfill.ts`) and stores them as daily backfill points, so long-range charts work on first load. When `rate=tether`, the TGJU tether series (`crypto-tether-irr`) is included and feeds the theoretical price. The client refetches history when it is older than 12 h or after the user switches the rate basis. Intraday history only accumulates while the page is open.
+`history=1` additionally fetches up to 730 days (2 years) of TGJU daily closes (`shared/backfill.ts`), including the Bitcoin USD series (`crypto-bitcoin`), and stores them as daily backfill points, so long-range charts and the BTC sparkline work on first load. When `rate` is `tether` or `nobitex_tether`, the TGJU tether series (`crypto-tether-irr`) is included and feeds the theoretical price. The client refetches history when it is older than 24 h, when the stored history has no BTC series, or after the user switches the rate basis. Intraday history only accumulates while the page is open.
 
 ### Money and unit rules
 
 - Everything is stored and compared in **Toman per gram** (and USD/Toman). TGJU serves IRR (rial) per gram plus USD/IRR; Digikala serves IRR per milligram.
+- BTC is display-only: `crypto-bitcoin.p` is already the global USD price. It never feeds the bubble math, alerts or the reference price.
 - All conversions go through `shared/engine/normalization.ts` (÷10 rial→toman, ×100 IRR/mg→Toman/g).
 - Theoretical 18K price = `((ounceUSD × USD/IRR) / 31.1034768) × (18/24) / 10`, computed with BigInt fixed-point math. Do not replace it with floating point; tests assert exact rounded values.
 - Bubble = reference price − theoretical price (positive = bubble, negative = discount). Percent is fixed-point too.
@@ -73,14 +74,17 @@ All pricing math, history, settings, alert rules and alerts live in the browser.
 
 ### Upstream collectors
 
-`server/collectors/tgju.ts` and `server/collectors/digikala.ts` are server-only (imported only by `api/market.ts`). They send browser-like headers, use 10 s timeouts, and keep a module-level last-valid reading for per-instance fallback. Digikala requires a cookie handshake (`redirect: 'manual'` + `Set-Cookie`). From non-Iranian datacenters Digikala may 403/time out; the app then falls back to TGJU-only (`tgju_fallback`), so do not make Digikala a hard dependency. TGJU timestamps are Asia/Tehran (+03:30).
+`server/collectors/tgju.ts`, `server/collectors/digikala.ts` and `server/collectors/nobitex.ts` are server-only (imported only by `api/market.ts`). They send browser-like headers, use 10 s timeouts, and keep a module-level last-valid reading for per-instance fallback. Digikala requires a cookie handshake (`redirect: 'manual'` + `Set-Cookie`). From non-Iranian datacenters Digikala may 403/time out; the app then falls back to TGJU-only (`tgju_fallback`), so do not make Digikala a hard dependency. TGJU timestamps are Asia/Tehran (+03:30).
+
+Nobitex (`apiv2.nobitex.ir/market/stats?srcCurrency=usdt&dstCurrency=rls`) is fetched **only** when `rate=nobitex_tether`, so the default path never waits on it. Its `latest` is Rial (÷10 for Toman) and `dayChange` is a signed percent. A failure returns `cached`/`unavailable` exactly like the other collectors and never fails the API; the snapshot falls back to TGJU tether, then the free-market dollar. Nobitex daily history is not fetched — historical days for that basis use the TGJU tether series.
 
 ### Frontend
 
 - No router: `src/App.tsx` owns the active tab (dashboard/charts/alerts/settings).
-- The dashboard is intentionally a single screen: compact hero, six small rate tiles without descriptive sub-labels, and a short chart on phones. Do not reintroduce paragraph descriptions under the numbers.
+- The dashboard is intentionally a single screen: compact hero and seven small rate tiles without descriptive sub-labels, including a BTC/USD tile with a day-direction sparkline. There is no chart on the dashboard; all charts live on the Charts tab. Do not reintroduce paragraph descriptions under the numbers.
 - UI is Persian/RTL and dark-only (`#0B0F17`). All numerals are Latin (`en-US`): amounts use compact K/M notation via `formatToman`/`formatCompactNumber`, dates use the Persian calendar with Latin digits (`fa-IR-u-ca-persian-nu-latn`), and negative currency uses U+2212 `−`. New UI copy should be Persian but must not use Persian digits.
 - Charts use `lightweight-charts` in `BubbleChartPanel`; it receives already-downsampled `MeasurementRecord[]`.
+- The BTC sparkline is dependency-free (`MiniSparkline` + pure `shared/btcTrend.ts`). It shows today's live samples once ≥3 exist (Tehran day), else the last 7 TGJU daily closes. Price direction is green-up/red-down, intentionally opposite the bubble red/green convention.
 - Tailwind v4 through `@tailwindcss/vite` — no `tailwind.config`; theme tokens live in `src/index.css`. Typography is Estedad for Persian/numerals with IBM Plex Mono for Latin-only technical strings, loaded from Google Fonts in `index.html`.
 - PWA: `vite-plugin-pwa` generates the manifest/service worker for installability only. There is no push service worker; keep `navigateFallbackDenylist` for `/api/`.
 - `vite.config.ts` has a build-only plugin copying `src/assets` into `dist/src/assets` for root-relative image URLs. `DISABLE_HMR=true` intentionally disables HMR/file watching; treat it as expected.

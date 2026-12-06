@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { buildBtcTrend } from '../../shared/btcTrend.ts';
 import { mergeAndValidateSettings, VALID_SOURCES } from '../../shared/defaults.ts';
 import { evaluateVolatilityRules } from '../../shared/engine/alerts.ts';
 import { getHistoryResponse, isDuplicateMeasurement, mergeMeasurements } from '../../shared/history.ts';
@@ -32,6 +33,7 @@ import {
 interface CollectorReadings {
   tgju: MarketApiResponse['tgju'];
   digikala: MarketApiResponse['digikala'];
+  nobitex: MarketApiResponse['nobitex'];
 }
 
 const BACKFILL_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -103,6 +105,8 @@ export function useMarketData() {
       if (points.length === 0) return true;
       const latest = points[points.length - 1];
       if ((latest.usdRateSource ?? 'dollar') !== settingsRef.current.usdRateSource) return true;
+      // One-time upgrade for backfill stored before BTC was collected.
+      if (!points.some((p) => typeof p.btcUsd === 'number' && p.btcUsd > 0)) return true;
       return Date.now() - latest.timestamp > BACKFILL_MAX_AGE_MS;
     },
     []
@@ -148,7 +152,11 @@ export function useMarketData() {
         persistBackfill(mergeMeasurements(data.history));
       }
 
-      readingsRef.current = { tgju: data.tgju, digikala: data.digikala };
+      readingsRef.current = {
+        tgju: data.tgju,
+        digikala: data.digikala,
+        nobitex: data.nobitex ?? null,
+      };
 
       const mergedBefore = mergeMeasurements(backfillRef.current, liveRef.current);
       const previous = mergedBefore.length > 0 ? mergedBefore[mergedBefore.length - 1] : null;
@@ -157,6 +165,7 @@ export function useMarketData() {
       const { record, snapshot: nextSnapshot } = buildMarketSnapshot({
         tgju: data.tgju,
         digikala: data.digikala,
+        nobitex: data.nobitex ?? null,
         settings: settingsNow,
         previous,
         now,
@@ -235,6 +244,7 @@ export function useMarketData() {
     const { snapshot: nextSnapshot } = buildMarketSnapshot({
       tgju: readings.tgju,
       digikala: readings.digikala,
+      nobitex: readings.nobitex,
       settings: nextSettings,
       previous,
       now: Date.now(),
@@ -294,6 +304,17 @@ export function useMarketData() {
     if (live.length === 0 && backfill.length === 0) return null;
     return getHistoryResponse(mergeMeasurements(backfill, live), chartRange, Date.now());
   }, [backfill, chartRange, live]);
+
+  const btcTrend = useMemo(
+    () =>
+      buildBtcTrend({
+        live,
+        backfill,
+        latest: snapshot?.latest ?? null,
+        now: Date.now(),
+      }),
+    [backfill, live, snapshot]
+  );
 
   const refreshNow = useCallback(async () => {
     setRefreshing(true);
@@ -417,6 +438,7 @@ export function useMarketData() {
   return {
     snapshot,
     history,
+    btcTrend,
     chartRange,
     setChartRange,
     alerts,

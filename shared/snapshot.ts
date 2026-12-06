@@ -10,6 +10,7 @@ import type {
   DigikalaRawData,
   MarketSnapshot,
   MeasurementRecord,
+  NobitexRawData,
   TgjuRawData,
 } from './types.ts';
 
@@ -78,6 +79,8 @@ function bubbleStatusOf(
 export interface MarketBuildInput {
   tgju: CollectorReading<TgjuRawData>;
   digikala: CollectorReading<DigikalaRawData>;
+  /** Present only when the Nobitex tether basis was requested. */
+  nobitex: CollectorReading<NobitexRawData> | null;
   settings: AppSettings;
   previous: MeasurementRecord | null;
   now: number;
@@ -93,7 +96,7 @@ export interface MarketBuildResult {
  * the website client so all calculations match the original server engine.
  */
 export function buildMarketSnapshot(input: MarketBuildInput): MarketBuildResult {
-  const { tgju, digikala, settings, previous, now } = input;
+  const { tgju, digikala, nobitex, settings, previous, now } = input;
 
   const tgjuValid = tgju.data !== null && tgju.status !== 'unavailable';
   const digikalaValid = digikala.data !== null && digikala.status !== 'unavailable';
@@ -106,10 +109,23 @@ export function buildMarketSnapshot(input: MarketBuildInput): MarketBuildResult 
   const tgjuGold18Toman = tgju.data?.gold18TomanPerGram ?? null;
   const digikalaGold18Toman = digikala.data?.gold18TomanPerGram ?? null;
 
-  // The theoretical price can be based on the free-market dollar or on the
-  // USDT (tether) rate. Fall back to the dollar if tether is unavailable.
-  const useTether = settings.usdRateSource === 'tether' && usdtIrr !== null;
-  const effectiveRateIrr = useTether ? usdtIrr : usdIrr;
+  const nobitexRlsRaw = nobitex?.data?.usdtRls ?? null;
+  const nobitexToman = nobitex?.data?.usdtToman ?? null;
+  // Both TGJU tether and Nobitex are USDT/IRR rates, so a large mismatch means
+  // one of them is in the wrong unit (Rial vs Toman). Ignore Nobitex in that case.
+  const nobitexRatio = nobitexRlsRaw !== null && usdtIrr !== null ? nobitexRlsRaw / usdtIrr : null;
+  const nobitexRls =
+    nobitexRatio !== null && (nobitexRatio < 0.5 || nobitexRatio > 2) ? null : nobitexRlsRaw;
+
+  // The theoretical price can be based on the free-market dollar, TGJU tether,
+  // or the Nobitex tether. Fall through to the next available rate, then dollar.
+  const requestedRateSource = settings.usdRateSource;
+  const effectiveRateIrr =
+    requestedRateSource === 'tether'
+      ? (usdtIrr ?? usdIrr)
+      : requestedRateSource === 'nobitex_tether'
+        ? (nobitexRls ?? usdtIrr ?? usdIrr)
+        : usdIrr;
 
   const theoreticalPriceToman =
     tgjuValid && effectiveRateIrr !== null && globalOunceUsd !== null
@@ -142,7 +158,12 @@ export function buildMarketSnapshot(input: MarketBuildInput): MarketBuildResult 
     usdToman,
     usdtIrr,
     usdtToman,
-    usdRateSource: useTether ? 'tether' : 'dollar',
+    usdtNobitexToman: nobitexRls !== null ? nobitexToman : null,
+    btcUsd: tgju.data?.btcUsd ?? null,
+    btcChangePercent: tgju.data?.btcChangePercent ?? null,
+    // Store the requested basis (not the effective fallback) so a temporary
+    // outage does not look like a basis change and refetch history forever.
+    usdRateSource: requestedRateSource,
     globalOunceUsd,
     tgjuGold18Toman,
     digikalaGold18Toman,

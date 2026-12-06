@@ -1,6 +1,6 @@
 # Iranian Gold Bubble Monitor
 
-Persian-language website that compares the domestic 18K gold price with its theoretical value from global gold and USD rates, draws charts, and raises in-page volatility alerts.
+Persian-language website that compares the domestic 18K gold price with its theoretical value from global gold and USD rates, shows BTC/USD at a glance, draws charts, and raises in-page volatility alerts.
 
 It is a **static React app plus one stateless API function**. There is no database and no background process: data refreshes while the page is open, and history/settings/alerts are stored in your browser.
 
@@ -36,12 +36,12 @@ Optional: in **Project → Settings → Functions**, set the region to **Frankfu
 - History and settings are per browser/device — phone and desktop do not share them.
 - Vercel Hobby is for personal, non-commercial use.
 - `*.vercel.app` is sometimes filtered inside Iran; a VPN may be needed. Test from your actual network.
-- Upstream feeds (TGJU, Digikala) are unofficial and may rate-limit or geo-restrict; failures degrade to cached/single-source data.
+- Upstream feeds (TGJU, Digikala, Nobitex) are unofficial and may rate-limit or geo-restrict; failures degrade to cached/single-source data. Nobitex is only called when its tether basis is selected, and it may be blocked from some networks.
 
 ## How it works
 
-- `api/market.ts` fetches TGJU and Digikala readings (no computation, no storage).
+- `api/market.ts` fetches TGJU and Digikala readings (no computation, no storage). Nobitex is fetched only when its tether basis is requested.
 - The browser computes the theoretical price, reference price and bubble using the shared engine in `shared/`.
 - `src/hooks/useMarketData.ts` polls, persists history, and evaluates alert rules locally.
-- `shared/backfill.ts` supplies up to 2 years of daily closes on first load.
-- The theoretical price can be based on the free-market dollar or the TGJU tether (USDT) rate; the toggle is on the dashboard and in settings.
+- `shared/backfill.ts` supplies up to 2 years of daily closes (and BTC/USD daily closes) on first load.
+- The theoretical price can be based on the free-market dollar, the TGJU tether (USDT) rate, or the Nobitex tether (USDT) rate; the toggle is on the dashboard and in settings. If Nobitex is unavailable it falls back to TGJU tether, then the dollar.

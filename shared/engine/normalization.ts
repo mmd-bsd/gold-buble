@@ -28,6 +28,39 @@ export function parsePositiveNumeric(raw: unknown): number | null {
 }
 
 /**
+ * Parses a signed number such as Nobitex `dayChange` ("-5.12", "+0.84%",
+ * "۱٫۲۵") while tolerating Persian/Arabic digits, separators and a trailing %.
+ * Returns null for invalid input; unlike parsePositiveNumeric it accepts zero
+ * and negative values.
+ */
+export function parseSignedNumeric(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  if (typeof raw !== 'string') {
+    return null;
+  }
+
+  let normalized = raw.trim();
+  for (let i = 0; i < 10; i++) {
+    normalized = normalized.replaceAll(PERSIAN_DIGITS[i], String(i));
+    normalized = normalized.replaceAll(ARABIC_DIGITS[i], String(i));
+  }
+  normalized = normalized
+    .replaceAll(',', '')
+    .replaceAll('٬', '')
+    .replace(/\s+/g, '')
+    .replace(/%$/, '')
+    .replace('−', '-');
+  if (!normalized || !/^[+-]?\d+(\.\d+)?$/.test(normalized)) {
+    return null;
+  }
+
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
  * Parses TGJU timestamps such as "2026-11-25 13:29:41", which are issued in Asia/Tehran (+03:30).
  */
 export function parseTgjuTehranTimestamp(ts: unknown): number | null {

@@ -73,6 +73,11 @@ export function isDuplicateMeasurement(
     latest.digikalaGold18Toman === next.digikalaGold18Toman &&
     latest.referencePriceToman === next.referencePriceToman &&
     latest.referenceMode === next.referenceMode &&
-    latest.dataQuality === next.dataQuality
+    latest.dataQuality === next.dataQuality &&
+    // BTC moves independently of gold; without these, a poll where only BTC
+    // changed is deduped and the intraday sparkline never accumulates.
+    latest.btcUsd === next.btcUsd &&
+    latest.btcChangePercent === next.btcChangePercent &&
+    latest.usdtNobitexToman === next.usdtNobitexToman
   );
 }

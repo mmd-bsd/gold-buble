@@ -15,6 +15,7 @@ export default function App() {
   const {
     snapshot,
     history,
+    btcTrend,
     chartRange,
     setChartRange,
     alerts,
@@ -126,23 +127,19 @@ export default function App() {
         {loading && !snapshot ? (
           <div className="space-y-5" aria-busy="true">
             <div className="h-28 animate-pulse rounded-2xl border border-white/[0.05] bg-panel" />
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-              {Array.from({ length: 6 }).map((_, idx) => (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-7">
+              {Array.from({ length: 7 }).map((_, idx) => (
                 <div key={idx} className="h-16 animate-pulse rounded-xl border border-white/[0.05] bg-panel" />
               ))}
             </div>
-            <div className="h-80 animate-pulse rounded-2xl border border-white/[0.05] bg-panel" />
           </div>
         ) : (
           <>
             {activeTab === 'dashboard' && (
               <DashboardView
                 snapshot={snapshot}
-                historyPoints={history?.points ?? []}
-                chartRange={chartRange}
-                onRangeChange={setChartRange}
+                btcTrend={btcTrend}
                 onSelectReference={selectReferenceSource}
-                onOpenCharts={() => setActiveTab('charts')}
                 rateSource={settings.usdRateSource}
                 onRateSourceChange={async (source) => {
                   await updateSettings({ usdRateSource: source });

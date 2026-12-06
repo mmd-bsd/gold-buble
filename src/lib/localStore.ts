@@ -44,6 +44,25 @@ function isMeasurement(value: unknown): value is MeasurementRecord {
   );
 }
 
+function optionalFiniteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Fills fields that older builds did not persist. Records are read with a
+ * strict MeasurementRecord type downstream, so normalize once at load time
+ * instead of making every consumer null-tolerant.
+ */
+function normalizeMeasurement(value: MeasurementRecord): MeasurementRecord {
+  return {
+    ...value,
+    usdRateSource: value.usdRateSource ?? 'dollar',
+    usdtNobitexToman: optionalFiniteNumber(value.usdtNobitexToman),
+    btcUsd: optionalFiniteNumber(value.btcUsd),
+    btcChangePercent: optionalFiniteNumber(value.btcChangePercent),
+  };
+}
+
 function isAlert(value: unknown): value is AlertRecord {
   return (
     isObject(value) &&
@@ -123,6 +142,7 @@ export function loadLiveMeasurements(): MeasurementRecord[] {
   if (!Array.isArray(parsed)) return [];
   return parsed
     .filter(isMeasurement)
+    .map(normalizeMeasurement)
     .sort((a, b) => a.timestamp - b.timestamp)
     .slice(-MAX_LIVE_MEASUREMENTS);
 }
@@ -136,6 +156,7 @@ export function loadBackfill(): MeasurementRecord[] {
   if (!Array.isArray(parsed)) return [];
   return parsed
     .filter(isMeasurement)
+    .map(normalizeMeasurement)
     .sort((a, b) => a.timestamp - b.timestamp)
     .slice(-MAX_BACKFILL_MEASUREMENTS);
 }

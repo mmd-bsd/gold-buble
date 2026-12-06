@@ -15,7 +15,9 @@ export type ReferenceMode =
 export type PreferredSource = 'auto' | 'tgju' | 'digikala';
 
 /** Which FX rate feeds the theoretical gold price. */
-export type UsdRateSource = 'dollar' | 'tether';
+export type UsdRateSource = 'dollar' | 'tether' | 'nobitex_tether';
+
+export type CollectorSource = 'tgju' | 'digikala' | 'nobitex';
 
 export type ChartRange = '1h' | '6h' | '12h' | '24h' | '7d' | '30d' | '1y' | '2y' | 'all';
 
@@ -33,7 +35,7 @@ export type RuleType =
   | 'zero_cross';
 
 export interface CollectorReading<T> {
-  source: 'tgju' | 'digikala';
+  source: CollectorSource;
   status: SourceStatus;
   data: T | null;
   fetchedAt: number;
@@ -60,6 +62,16 @@ export interface TgjuRawData {
   usdtChangePercent: number | null;
   goldChangePercent: number | null;
   onsChangePercent: number | null;
+  /** Global Bitcoin price in USD. Optional: a missing BTC symbol must not fail TGJU. */
+  btcUsd: number | null;
+  btcChangePercent: number | null;
+}
+
+/** Nobitex USDT/IRR quote. `latest` is served in Rial; Toman is derived here. */
+export interface NobitexRawData {
+  usdtRls: number;
+  usdtToman: number;
+  usdtChangePercent: number | null;
 }
 
 export interface DigikalaRawData {
@@ -77,6 +89,9 @@ export interface MeasurementRecord {
   usdToman: number | null;
   usdtIrr: number | null;
   usdtToman: number | null;
+  usdtNobitexToman: number | null;
+  btcUsd: number | null;
+  btcChangePercent: number | null;
   usdRateSource: UsdRateSource;
   globalOunceUsd: number | null;
   tgjuGold18Toman: number | null;
@@ -173,6 +188,13 @@ export interface HistoryResponse {
   totalCount: number;
 }
 
+/** Small BTC trend series for the dashboard sparkline. */
+export interface BtcTrend {
+  values: number[];
+  mode: 'today' | 'recent';
+  changePercent: number | null;
+}
+
 /**
  * Response of the stateless market endpoint. The browser turns these
  * collector readings into a MarketSnapshot and persists it locally.
@@ -180,6 +202,8 @@ export interface HistoryResponse {
 export interface MarketApiResponse {
   tgju: CollectorReading<TgjuRawData>;
   digikala: CollectorReading<DigikalaRawData>;
+  /** Only fetched when the Nobitex tether basis is requested. */
+  nobitex: CollectorReading<NobitexRawData> | null;
   history?: MeasurementRecord[];
   serverTime: number;
 }

@@ -27,6 +27,7 @@ interface TgjuAjaxPayload {
   current?: {
     price_dollar_rl?: TgjuSymbolEntry;
     'crypto-tether-irr'?: TgjuSymbolEntry;
+    'crypto-bitcoin'?: TgjuSymbolEntry;
     geram18?: TgjuSymbolEntry;
     ons?: TgjuSymbolEntry;
   };
@@ -54,11 +55,13 @@ export async function collectTgju(staleThresholdSec: number): Promise<CollectorR
 
     const usdEntry = current.price_dollar_rl;
     const tetherEntry = current['crypto-tether-irr'];
+    const btcEntry = current['crypto-bitcoin'];
     const goldEntry = current.geram18;
     const onsEntry = current.ons;
 
     const usdIrr = parsePositiveNumeric(usdEntry?.p);
     const usdtIrr = parsePositiveNumeric(tetherEntry?.p);
+    const btcUsd = parsePositiveNumeric(btcEntry?.p);
     const gold18IrrPerGram = parsePositiveNumeric(goldEntry?.p);
     const onsUsd = parsePositiveNumeric(onsEntry?.p);
 
@@ -105,6 +108,9 @@ export async function collectTgju(staleThresholdSec: number): Promise<CollectorR
         typeof tetherEntry?.dp === 'number' ? (tetherEntry.dt === 'low' ? -tetherEntry.dp : tetherEntry.dp) : null,
       goldChangePercent: typeof goldEntry?.dp === 'number' ? (goldEntry.dt === 'low' ? -goldEntry.dp : goldEntry.dp) : null,
       onsChangePercent: typeof onsEntry?.dp === 'number' ? (onsEntry.dt === 'low' ? -onsEntry.dp : onsEntry.dp) : null,
+      btcUsd,
+      btcChangePercent:
+        typeof btcEntry?.dp === 'number' ? (btcEntry.dt === 'low' ? -btcEntry.dp : btcEntry.dp) : null,
     };
 
     const reading: CollectorReading<TgjuRawData> = {
@@ -157,7 +163,7 @@ export interface TgjuHistoricalDay {
 }
 
 export async function fetchTgjuDailyHistory(
-  slug: 'price_dollar_rl' | 'crypto-tether-irr' | 'geram18' | 'ons',
+  slug: 'price_dollar_rl' | 'crypto-tether-irr' | 'crypto-bitcoin' | 'geram18' | 'ons',
   days = 730
 ): Promise<TgjuHistoricalDay[]> {
   try {

@@ -1,28 +1,19 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Minus, SlidersHorizontal } from 'lucide-react';
-import type {
-  ChartRange,
-  MarketSnapshot,
-  PreferredSource,
-  UsdRateSource,
-} from '../../shared/types.ts';
+import type { BtcTrend, MarketSnapshot, PreferredSource, UsdRateSource } from '../../shared/types.ts';
 import {
   formatPercent,
   formatToman,
   formatUsdNumber,
   getDataQualityLabel,
   getReferenceModeLabel,
-  getSourceStatusLabel,
 } from '../utils/formatters';
-import { BubbleChartPanel, type ChartMode } from './BubbleChartPanel';
+import { MiniSparkline, type SparklineTone } from './MiniSparkline';
 
 interface DashboardViewProps {
   snapshot: MarketSnapshot | null;
-  historyPoints: MarketSnapshot['latest'] extends infer T ? Array<NonNullable<T>> : never;
-  chartRange: ChartRange;
-  onRangeChange: (range: ChartRange) => void;
+  btcTrend: BtcTrend;
   onSelectReference: (mode: PreferredSource | 'manual', manualPrice?: number) => Promise<void>;
-  onOpenCharts: () => void;
   rateSource: UsdRateSource;
   onRateSourceChange: (source: UsdRateSource) => Promise<void>;
 }
@@ -63,15 +54,11 @@ function qualityDotClass(quality: string | undefined): string {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   snapshot,
-  historyPoints,
-  chartRange,
-  onRangeChange,
+  btcTrend,
   onSelectReference,
-  onOpenCharts,
   rateSource,
   onRateSourceChange,
 }) => {
-  const [chartMode, setChartMode] = useState<ChartMode>('bubble_toman');
   const [manualInput, setManualInput] = useState('');
   const [showManualForm, setShowManualForm] = useState(false);
   const [selectionError, setSelectionError] = useState<string | null>(null);
@@ -149,7 +136,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           : 'border-emerald-400/20 bg-gradient-to-br from-emerald-500/[0.10] via-panel to-panel';
 
   const bubbleMissing = latest?.bubbleToman === null || latest?.bubbleToman === undefined;
-  const rateValueToman = rateSource === 'tether' ? latest?.usdtToman : latest?.usdToman;
+
+  const rateBasisLabel =
+    rateSource === 'dollar' ? 'دلار آزاد' : rateSource === 'tether' ? 'تتر TGJU' : 'تتر نوبیتکس';
+  const rateValueToman =
+    rateSource === 'nobitex_tether'
+      ? (latest?.usdtNobitexToman ?? latest?.usdtToman ?? latest?.usdToman)
+      : rateSource === 'tether'
+        ? latest?.usdtToman
+        : latest?.usdToman;
+
+  // Price-direction colors: green when BTC rises today, red when it falls.
+  // This is intentionally the opposite of the bubble convention above.
+  const btcChange = btcTrend.changePercent;
+  const btcTone: SparklineTone =
+    btcTrend.values.length === 0
+      ? 'empty'
+      : btcChange === null || btcChange === 0
+        ? 'flat'
+        : btcChange > 0
+          ? 'up'
+          : 'down';
+  const btcChipClass =
+    btcChange === null || btcChange === 0
+      ? 'border-white/10 bg-white/[0.04] text-slate-300'
+      : btcChange > 0
+        ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
+        : 'border-red-400/25 bg-red-400/10 text-red-200';
+
+  const basisButtonClass = (active: boolean) =>
+    `min-w-0 flex-1 whitespace-nowrap rounded-full px-1 py-0.5 text-[9px] font-semibold transition-colors ${
+      active ? 'bg-white/[0.09] text-amber-200' : 'text-slate-400 hover:text-slate-200'
+    }`;
 
   return (
     <div className="space-y-3 md:space-y-4">
@@ -239,7 +257,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {latest ? getReferenceModeLabel(latest.referenceMode) : '—'}
           </span>
           <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-slate-400">
-            مبنا: {rateSource === 'tether' ? 'تتر' : 'دلار آزاد'}
+            مبنا: {rateBasisLabel}
           </span>
         </div>
 
@@ -272,7 +290,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {/* Compact rate tiles — all visible on the first screen */}
-      <section aria-label="اطلاعات لحظه‌ای بازار" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <section aria-label="اطلاعات لحظه‌ای بازار" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-7">
         <div className={tileCls}>
           <p className={tileLabelCls}>قیمت تئوری 18 عیار</p>
           <p className={tileValueCls}>
@@ -290,28 +308,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className={tileCls}>
-          <div className="flex items-center justify-between gap-1">
-            <p className={tileLabelCls}>{rateSource === 'tether' ? 'تتر (USDT)' : 'دلار آزاد'}</p>
-            <div className="flex shrink-0 rounded-full border border-white/[0.08] bg-black/20 p-0.5">
-              <button
-                type="button"
-                onClick={() => void handleRateChange('dollar')}
-                className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors ${
-                  rateSource === 'dollar' ? 'bg-white/[0.09] text-amber-200' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                دلار
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleRateChange('tether')}
-                className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors ${
-                  rateSource === 'tether' ? 'bg-white/[0.09] text-amber-200' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                تتر
-              </button>
-            </div>
+          <p className={tileLabelCls}>{rateBasisLabel}</p>
+          <div className="mt-1 flex w-full rounded-full border border-white/[0.08] bg-black/20 p-0.5">
+            <button
+              type="button"
+              onClick={() => void handleRateChange('dollar')}
+              className={basisButtonClass(rateSource === 'dollar')}
+            >
+              دلار
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRateChange('tether')}
+              className={basisButtonClass(rateSource === 'tether')}
+            >
+              تتر
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRateChange('nobitex_tether')}
+              className={basisButtonClass(rateSource === 'nobitex_tether')}
+            >
+              نوبیتکس
+            </button>
           </div>
           <p className={tileValueCls}>
             <span dir="ltr">{formatToman(rateValueToman)}</span>
@@ -348,28 +367,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span className={unitCls}>تومان</span>
           </p>
         </div>
-      </section>
 
-      <section className="space-y-2">
-        <div className="hidden items-center justify-between sm:flex">
-          <h2 className="text-[13px] font-bold text-slate-100">روند تاریخی حباب طلا</h2>
-          <button
-            type="button"
-            onClick={onOpenCharts}
-            className="text-[11.5px] font-medium text-amber-300 transition-colors hover:text-amber-200"
-          >
-            نمودارها و سوابق ←
-          </button>
+        <div className={tileCls}>
+          <p className={tileLabelCls}>بیتکوین (BTC)</p>
+          <p className={tileValueCls}>
+            <span dir="ltr">{latest?.btcUsd == null ? '—' : formatUsdNumber(latest.btcUsd)}</span>
+            <span className={unitCls}>دلار</span>
+          </p>
+          <div className="mt-1 flex items-center gap-1">
+            <MiniSparkline values={btcTrend.values} tone={btcTone} className="h-5 min-w-0 flex-1" />
+            {btcChange !== null && (
+              <span
+                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1 py-0.5 text-[9.5px] font-bold tabular-nums ${btcChipClass}`}
+              >
+                {btcChange > 0 ? (
+                  <ArrowUpRight className="h-2.5 w-2.5" />
+                ) : btcChange < 0 ? (
+                  <ArrowDownRight className="h-2.5 w-2.5" />
+                ) : (
+                  <Minus className="h-2.5 w-2.5" />
+                )}
+                <span dir="ltr">{formatPercent(btcChange, true)}</span>
+              </span>
+            )}
+            <span className="shrink-0 text-[9px] font-medium text-slate-500">
+              {btcTrend.mode === 'today' ? 'امروز' : '7 روز'}
+            </span>
+          </div>
         </div>
-        <BubbleChartPanel
-          points={historyPoints}
-          range={chartRange}
-          onRangeChange={onRangeChange}
-          mode={chartMode}
-          onModeChange={setChartMode}
-          showModeTabs
-          height={320}
-        />
       </section>
 
       {bubbleMissing && latest?.dataQuality === 'unavailable' && (
